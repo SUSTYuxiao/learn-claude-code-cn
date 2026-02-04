@@ -1,75 +1,75 @@
 #!/usr/bin/env python3
 """
-v3_subagent.py - Mini Claude Code: Subagent Mechanism (~450 lines)
+v3_subagent.py - Mini Claude Code: 子代理机制 (~450 行)
 
-Core Philosophy: "Divide and Conquer with Context Isolation"
+核心理念: "分而治之与上下文隔离"
 =============================================================
-v2 adds planning. But for large tasks like "explore the codebase then
-refactor auth", a single agent hits problems:
+v2 添加了规划。但对于像"探索代码库然后重构认证"这样的大任务，
+单个代理会遇到问题：
 
-The Problem - Context Pollution:
+问题 - 上下文污染：
 -------------------------------
-    Single-Agent History:
-      [exploring...] cat file1.py -> 500 lines
-      [exploring...] cat file2.py -> 300 lines
-      ... 15 more files ...
-      [now refactoring...] "Wait, what did file1 contain?"
+    单代理历史：
+      [探索中...] cat file1.py -> 500 行
+      [探索中...] cat file2.py -> 300 行
+      ... 还有 15 个文件 ...
+      [现在重构...] "等等，file1 里有什么？"
 
-The model's context fills with exploration details, leaving little room
-for the actual task. This is "context pollution".
+模型的上下文被探索细节填满，留给实际任务的空间很少。
+这就是"上下文污染"。
 
-The Solution - Subagents with Isolated Context:
+解决方案 - 带隔离上下文的子代理：
 ----------------------------------------------
-    Main Agent History:
-      [Task: explore codebase]
-        -> Subagent explores 20 files (in its own context)
-        -> Returns ONLY: "Auth in src/auth/, DB in src/models/"
-      [now refactoring with clean context]
+    主代理历史：
+      [任务: 探索代码库]
+        -> 子代理探索 20 个文件 (在自己的上下文中)
+        -> 只返回: "认证在 src/auth/，数据库在 src/models/"
+      [现在用干净的上下文重构]
 
-Each subagent has:
-  1. Its own fresh message history
-  2. Filtered tools (explore can't write)
-  3. Specialized system prompt
-  4. Returns only final summary to parent
+每个子代理有：
+  1. 自己的全新消息历史
+  2. 过滤的工具 (探索不能写入)
+  3. 专门的系统提示词
+  4. 只向父代理返回最终摘要
 
-The Key Insight:
+关键洞察：
 ---------------
-    Process isolation = Context isolation
+    进程隔离 = 上下文隔离
 
-By spawning subtasks, we get:
-  - Clean context for the main agent
-  - Parallel exploration possible
-  - Natural task decomposition
-  - Same agent loop, different contexts
+通过派生子任务，我们得到：
+  - 主代理的干净上下文
+  - 可能的并行探索
+  - 自然的任务分解
+  - 相同的代理循环，不同的上下文
 
-Agent Type Registry:
+代理类型注册表：
 -------------------
-    | Type    | Tools               | Purpose                     |
+    | 类型    | 工具                | 用途                        |
     |---------|---------------------|---------------------------- |
-    | explore | bash, read_file     | Read-only exploration       |
-    | code    | all tools           | Full implementation access  |
-    | plan    | bash, read_file     | Design without modifying    |
+    | explore | bash, read_file     | 只读探索                    |
+    | code    | 所有工具            | 完整实现访问                |
+    | plan    | bash, read_file     | 设计而不修改                |
 
-Typical Flow:
+典型流程：
 -------------
-    User: "Refactor auth to use JWT"
+    用户: "重构认证使用 JWT"
 
-    Main Agent:
-      1. Task(explore): "Find all auth-related files"
-         -> Subagent reads 10 files
-         -> Returns: "Auth in src/auth/login.py..."
+    主代理:
+      1. Task(explore): "找到所有认证相关文件"
+         -> 子代理读取 10 个文件
+         -> 返回: "认证在 src/auth/login.py..."
 
-      2. Task(plan): "Design JWT migration"
-         -> Subagent analyzes structure
-         -> Returns: "1. Add jwt lib 2. Create utils..."
+      2. Task(plan): "设计 JWT 迁移"
+         -> 子代理分析结构
+         -> 返回: "1. 添加 jwt 库 2. 创建工具..."
 
-      3. Task(code): "Implement JWT tokens"
-         -> Subagent writes code
-         -> Returns: "Created jwt_utils.py, updated login.py"
+      3. Task(code): "实现 JWT 令牌"
+         -> 子代理写代码
+         -> 返回: "创建了 jwt_utils.py，更新了 login.py"
 
-      4. Summarize changes to user
+      4. 向用户总结变更
 
-Usage:
+用法：
     python v3_subagent.py
 """
 
@@ -86,7 +86,7 @@ load_dotenv(override=True)
 
 
 # =============================================================================
-# Configuration
+# 配置
 # =============================================================================
 
 WORKDIR = Path.cwd()
@@ -96,38 +96,38 @@ MODEL = os.getenv("MODEL_ID", "claude-sonnet-4-5-20250929")
 
 
 # =============================================================================
-# Agent Type Registry - The core of subagent mechanism
+# 代理类型注册表 - 子代理机制的核心
 # =============================================================================
 
 AGENT_TYPES = {
-    # Explore: Read-only agent for searching and analyzing
-    # Cannot modify files - safe for broad exploration
+    # Explore: 用于搜索和分析的只读代理
+    # 不能修改文件 - 安全地进行广泛探索
     "explore": {
-        "description": "Read-only agent for exploring code, finding files, searching",
-        "tools": ["bash", "read_file"],  # No write access
-        "prompt": "You are an exploration agent. Search and analyze, but never modify files. Return a concise summary.",
+        "description": "用于探索代码、查找文件、搜索的只读代理",
+        "tools": ["bash", "read_file"],  # 无写入权限
+        "prompt": "你是一个探索代理。搜索和分析，但永远不要修改文件。返回简洁的摘要。",
     },
 
-    # Code: Full-powered agent for implementation
-    # Has all tools - use for actual coding work
+    # Code: 用于实现的全功能代理
+    # 拥有所有工具 - 用于实际编码工作
     "code": {
-        "description": "Full agent for implementing features and fixing bugs",
-        "tools": "*",  # All tools
-        "prompt": "You are a coding agent. Implement the requested changes efficiently.",
+        "description": "用于实现功能和修复 bug 的完整代理",
+        "tools": "*",  # 所有工具
+        "prompt": "你是一个编码代理。高效地实现请求的更改。",
     },
 
-    # Plan: Analysis agent for design work
-    # Read-only, focused on producing plans and strategies
+    # Plan: 用于设计工作的分析代理
+    # 只读，专注于产出计划和策略
     "plan": {
-        "description": "Planning agent for designing implementation strategies",
-        "tools": ["bash", "read_file"],  # Read-only
-        "prompt": "You are a planning agent. Analyze the codebase and output a numbered implementation plan. Do NOT make changes.",
+        "description": "用于设计实现策略的规划代理",
+        "tools": ["bash", "read_file"],  # 只读
+        "prompt": "你是一个规划代理。分析代码库并输出编号的实现计划。不要进行更改。",
     },
 }
 
 
 def get_agent_descriptions() -> str:
-    """Generate agent type descriptions for the Task tool."""
+    """为 Task 工具生成代理类型描述。"""
     return "\n".join(
         f"- {name}: {cfg['description']}"
         for name, cfg in AGENT_TYPES.items()
@@ -135,11 +135,11 @@ def get_agent_descriptions() -> str:
 
 
 # =============================================================================
-# TodoManager (from v2, unchanged)
+# TodoManager (来自 v2，不变)
 # =============================================================================
 
 class TodoManager:
-    """Task list manager with constraints. See v2 for details."""
+    """带约束的任务列表管理器。详见 v2。"""
 
     def __init__(self):
         self.items = []
@@ -154,9 +154,9 @@ class TodoManager:
             active = str(item.get("activeForm", "")).strip()
 
             if not content or not active:
-                raise ValueError(f"Item {i}: content and activeForm required")
+                raise ValueError(f"项 {i}: content 和 activeForm 必填")
             if status not in ("pending", "in_progress", "completed"):
-                raise ValueError(f"Item {i}: invalid status")
+                raise ValueError(f"项 {i}: 无效状态")
             if status == "in_progress":
                 in_progress += 1
 
@@ -167,52 +167,52 @@ class TodoManager:
             })
 
         if in_progress > 1:
-            raise ValueError("Only one task can be in_progress")
+            raise ValueError("只能有一个任务处于 in_progress 状态")
 
         self.items = validated[:20]
         return self.render()
 
     def render(self) -> str:
         if not self.items:
-            return "No todos."
+            return "没有 todo。"
         lines = []
         for t in self.items:
             mark = "[x]" if t["status"] == "completed" else \
                    "[>]" if t["status"] == "in_progress" else "[ ]"
             lines.append(f"{mark} {t['content']}")
         done = sum(1 for t in self.items if t["status"] == "completed")
-        return "\n".join(lines) + f"\n({done}/{len(self.items)} done)"
+        return "\n".join(lines) + f"\n({done}/{len(self.items)} 完成)"
 
 
 TODO = TodoManager()
 
 
 # =============================================================================
-# System Prompt
+# 系统提示词
 # =============================================================================
 
-SYSTEM = f"""You are a coding agent at {WORKDIR}.
+SYSTEM = f"""你是一个位于 {WORKDIR} 的编码代理。
 
-Loop: plan -> act with tools -> report.
+循环：规划 -> 使用工具行动 -> 报告。
 
-You can spawn subagents for complex subtasks:
+你可以为复杂子任务派生子代理：
 {get_agent_descriptions()}
 
-Rules:
-- Use Task tool for subtasks that need focused exploration or implementation
-- Use TodoWrite to track multi-step work
-- Prefer tools over prose. Act, don't just explain.
-- After finishing, summarize what changed."""
+规则：
+- 对需要专注探索或实现的子任务使用 Task 工具
+- 使用 TodoWrite 跟踪多步骤工作
+- 优先使用工具而非文字说明。行动，而不只是解释。
+- 完成后，总结发生了什么变化。"""
 
 
 # =============================================================================
-# Base Tool Definitions
+# 基础工具定义
 # =============================================================================
 
 BASE_TOOLS = [
     {
         "name": "bash",
-        "description": "Run shell command.",
+        "description": "运行 shell 命令。",
         "input_schema": {
             "type": "object",
             "properties": {"command": {"type": "string"}},
@@ -221,7 +221,7 @@ BASE_TOOLS = [
     },
     {
         "name": "read_file",
-        "description": "Read file contents.",
+        "description": "读取文件内容。",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -233,7 +233,7 @@ BASE_TOOLS = [
     },
     {
         "name": "write_file",
-        "description": "Write to file.",
+        "description": "写入文件。",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -245,7 +245,7 @@ BASE_TOOLS = [
     },
     {
         "name": "edit_file",
-        "description": "Replace text in file.",
+        "description": "替换文件中的文本。",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -258,7 +258,7 @@ BASE_TOOLS = [
     },
     {
         "name": "TodoWrite",
-        "description": "Update task list.",
+        "description": "更新任务列表。",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -285,183 +285,183 @@ BASE_TOOLS = [
 
 
 # =============================================================================
-# Task Tool - The core addition in v3
+# Task 工具 - v3 的核心新增
 # =============================================================================
 
 TASK_TOOL = {
     "name": "Task",
-    "description": f"""Spawn a subagent for a focused subtask.
+    "description": f"""为专注的子任务派生一个子代理。
 
-Subagents run in ISOLATED context - they don't see parent's history.
-Use this to keep the main conversation clean.
+子代理在隔离的上下文中运行 - 它们看不到父代理的历史。
+使用这个来保持主对话的清洁。
 
-Agent types:
+代理类型：
 {get_agent_descriptions()}
 
-Example uses:
-- Task(explore): "Find all files using the auth module"
-- Task(plan): "Design a migration strategy for the database"
-- Task(code): "Implement the user registration form"
+示例用法：
+- Task(explore): "找到所有使用认证模块的文件"
+- Task(plan): "为数据库设计迁移策略"
+- Task(code): "实现用户注册表单"
 """,
     "input_schema": {
         "type": "object",
         "properties": {
             "description": {
                 "type": "string",
-                "description": "Short task name (3-5 words) for progress display"
+                "description": "简短的任务名称 (3-5 个词) 用于进度显示"
             },
             "prompt": {
                 "type": "string",
-                "description": "Detailed instructions for the subagent"
+                "description": "给子代理的详细指令"
             },
             "agent_type": {
                 "type": "string",
                 "enum": list(AGENT_TYPES.keys()),
-                "description": "Type of agent to spawn"
+                "description": "要派生的代理类型"
             },
         },
         "required": ["description", "prompt", "agent_type"],
     },
 }
 
-# Main agent gets all tools including Task
+# 主代理获得所有工具包括 Task
 ALL_TOOLS = BASE_TOOLS + [TASK_TOOL]
 
 
 def get_tools_for_agent(agent_type: str) -> list:
     """
-    Filter tools based on agent type.
+    根据代理类型过滤工具。
 
-    Each agent type has a whitelist of allowed tools.
-    '*' means all tools (but subagents don't get Task to prevent infinite recursion).
+    每种代理类型有一个允许的工具白名单。
+    '*' 表示所有工具 (但子代理不获得 Task 以防止无限递归)。
     """
     allowed = AGENT_TYPES.get(agent_type, {}).get("tools", "*")
 
     if allowed == "*":
-        return BASE_TOOLS  # All base tools, but NOT Task (no recursion in demo)
+        return BASE_TOOLS  # 所有基础工具，但不包括 Task (演示中不递归)
 
     return [t for t in BASE_TOOLS if t["name"] in allowed]
 
 
 # =============================================================================
-# Tool Implementations
+# 工具实现
 # =============================================================================
 
 def safe_path(p: str) -> Path:
-    """Ensure path stays within workspace."""
+    """确保路径保持在工作区内。"""
     path = (WORKDIR / p).resolve()
     if not path.is_relative_to(WORKDIR):
-        raise ValueError(f"Path escapes workspace: {p}")
+        raise ValueError(f"路径逃逸出工作区: {p}")
     return path
 
 
 def run_bash(cmd: str) -> str:
-    """Execute shell command with safety checks."""
+    """执行带安全检查的 shell 命令。"""
     if any(d in cmd for d in ["rm -rf /", "sudo", "shutdown"]):
-        return "Error: Dangerous command"
+        return "错误: 危险命令"
     try:
         r = subprocess.run(
             cmd, shell=True, cwd=WORKDIR,
             capture_output=True, text=True, timeout=60
         )
-        return ((r.stdout + r.stderr).strip() or "(no output)")[:50000]
+        return ((r.stdout + r.stderr).strip() or "(无输出)")[:50000]
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 def run_read(path: str, limit: int = None) -> str:
-    """Read file contents."""
+    """读取文件内容。"""
     try:
         lines = safe_path(path).read_text().splitlines()
         if limit:
             lines = lines[:limit]
         return "\n".join(lines)[:50000]
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 def run_write(path: str, content: str) -> str:
-    """Write content to file."""
+    """将内容写入文件。"""
     try:
         fp = safe_path(path)
         fp.parent.mkdir(parents=True, exist_ok=True)
         fp.write_text(content)
-        return f"Wrote {len(content)} bytes to {path}"
+        return f"已写入 {len(content)} 字节到 {path}"
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 def run_edit(path: str, old_text: str, new_text: str) -> str:
-    """Replace exact text in file."""
+    """替换文件中的精确文本。"""
     try:
         fp = safe_path(path)
         text = fp.read_text()
         if old_text not in text:
-            return f"Error: Text not found in {path}"
+            return f"错误: 在 {path} 中未找到文本"
         fp.write_text(text.replace(old_text, new_text, 1))
-        return f"Edited {path}"
+        return f"已编辑 {path}"
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 def run_todo(items: list) -> str:
-    """Update the todo list."""
+    """更新 todo 列表。"""
     try:
         return TODO.update(items)
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 # =============================================================================
-# Subagent Execution - The heart of v3
+# 子代理执行 - v3 的核心
 # =============================================================================
 
 def run_task(description: str, prompt: str, agent_type: str) -> str:
     """
-    Execute a subagent task with isolated context.
+    执行带隔离上下文的子代理任务。
 
-    This is the core of the subagent mechanism:
+    这是子代理机制的核心：
 
-    1. Create isolated message history (KEY: no parent context!)
-    2. Use agent-specific system prompt
-    3. Filter available tools based on agent type
-    4. Run the same query loop as main agent
-    5. Return ONLY the final text (not intermediate details)
+    1. 创建隔离的消息历史 (关键: 没有父上下文!)
+    2. 使用代理特定的系统提示词
+    3. 根据代理类型过滤可用工具
+    4. 运行与主代理相同的查询循环
+    5. 只返回最终文本 (不是中间细节)
 
-    The parent agent sees just the summary, keeping its context clean.
+    父代理只看到摘要，保持其上下文清洁。
 
-    Progress Display:
+    进度显示：
     ----------------
-    While running, we show:
-      [explore] find auth files ... 5 tools, 3.2s
+    运行时，我们显示：
+      [explore] 查找认证文件 ... 5 个工具, 3.2秒
 
-    This gives visibility without polluting the main conversation.
+    这提供了可见性而不污染主对话。
     """
     if agent_type not in AGENT_TYPES:
-        return f"Error: Unknown agent type '{agent_type}'"
+        return f"错误: 未知代理类型 '{agent_type}'"
 
     config = AGENT_TYPES[agent_type]
 
-    # Agent-specific system prompt
-    sub_system = f"""You are a {agent_type} subagent at {WORKDIR}.
+    # 代理特定的系统提示词
+    sub_system = f"""你是一个位于 {WORKDIR} 的 {agent_type} 子代理。
 
 {config["prompt"]}
 
-Complete the task and return a clear, concise summary."""
+完成任务并返回清晰、简洁的摘要。"""
 
-    # Filtered tools for this agent type
+    # 为此代理类型过滤的工具
     sub_tools = get_tools_for_agent(agent_type)
 
-    # ISOLATED message history - this is the key!
-    # The subagent starts fresh, doesn't see parent's conversation
+    # 隔离的消息历史 - 这是关键！
+    # 子代理从头开始，看不到父代理的对话
     sub_messages = [{"role": "user", "content": prompt}]
 
-    # Progress tracking
+    # 进度跟踪
     print(f"  [{agent_type}] {description}")
     start = time.time()
     tool_count = 0
 
-    # Run the same agent loop (silently - don't print to main chat)
+    # 运行相同的代理循环 (静默 - 不打印到主聊天)
     while True:
         response = client.messages.create(
             model=MODEL,
@@ -486,33 +486,33 @@ Complete the task and return a clear, concise summary."""
                 "content": output
             })
 
-            # Update progress line (in-place)
+            # 更新进度行 (原地)
             elapsed = time.time() - start
             sys.stdout.write(
-                f"\r  [{agent_type}] {description} ... {tool_count} tools, {elapsed:.1f}s"
+                f"\r  [{agent_type}] {description} ... {tool_count} 个工具, {elapsed:.1f}秒"
             )
             sys.stdout.flush()
 
         sub_messages.append({"role": "assistant", "content": response.content})
         sub_messages.append({"role": "user", "content": results})
 
-    # Final progress update
+    # 最终进度更新
     elapsed = time.time() - start
     sys.stdout.write(
-        f"\r  [{agent_type}] {description} - done ({tool_count} tools, {elapsed:.1f}s)\n"
+        f"\r  [{agent_type}] {description} - 完成 ({tool_count} 个工具, {elapsed:.1f}秒)\n"
     )
 
-    # Extract and return only the final text
-    # This is what the parent agent sees - a clean summary
+    # 提取并只返回最终文本
+    # 这是父代理看到的 - 一个干净的摘要
     for block in response.content:
         if hasattr(block, "text"):
             return block.text
 
-    return "(subagent returned no text)"
+    return "(子代理没有返回文本)"
 
 
 def execute_tool(name: str, args: dict) -> str:
-    """Dispatch tool call to implementation."""
+    """将工具调用分派到实现。"""
     if name == "bash":
         return run_bash(args["command"])
     if name == "read_file":
@@ -525,19 +525,19 @@ def execute_tool(name: str, args: dict) -> str:
         return run_todo(args["items"])
     if name == "Task":
         return run_task(args["description"], args["prompt"], args["agent_type"])
-    return f"Unknown tool: {name}"
+    return f"未知工具: {name}"
 
 
 # =============================================================================
-# Main Agent Loop
+# 主代理循环
 # =============================================================================
 
 def agent_loop(messages: list) -> list:
     """
-    Main agent loop with subagent support.
+    带子代理支持的主代理循环。
 
-    Same pattern as v1/v2, but now includes the Task tool.
-    When model calls Task, it spawns a subagent with isolated context.
+    与 v1/v2 相同的模式，但现在包含 Task 工具。
+    当模型调用 Task 时，它派生一个带隔离上下文的子代理。
     """
     while True:
         response = client.messages.create(
@@ -561,15 +561,15 @@ def agent_loop(messages: list) -> list:
 
         results = []
         for tc in tool_calls:
-            # Task tool has special display handling
+            # Task 工具有特殊的显示处理
             if tc.name == "Task":
-                print(f"\n> Task: {tc.input.get('description', 'subtask')}")
+                print(f"\n> Task: {tc.input.get('description', '子任务')}")
             else:
                 print(f"\n> {tc.name}")
 
             output = execute_tool(tc.name, tc.input)
 
-            # Don't print full Task output (it manages its own display)
+            # 不打印完整的 Task 输出 (它管理自己的显示)
             if tc.name != "Task":
                 preview = output[:200] + "..." if len(output) > 200 else output
                 print(f"  {preview}")
@@ -585,19 +585,19 @@ def agent_loop(messages: list) -> list:
 
 
 # =============================================================================
-# Main REPL
+# 主 REPL
 # =============================================================================
 
 def main():
-    print(f"Mini Claude Code v3 (with Subagents) - {WORKDIR}")
-    print(f"Agent types: {', '.join(AGENT_TYPES.keys())}")
-    print("Type 'exit' to quit.\n")
+    print(f"Mini Claude Code v3 (带子代理) - {WORKDIR}")
+    print(f"代理类型: {', '.join(AGENT_TYPES.keys())}")
+    print("输入 'exit' 退出。\n")
 
     history = []
 
     while True:
         try:
-            user_input = input("You: ").strip()
+            user_input = input("你: ").strip()
         except (EOFError, KeyboardInterrupt):
             break
 
@@ -609,7 +609,7 @@ def main():
         try:
             agent_loop(history)
         except Exception as e:
-            print(f"Error: {e}")
+            print(f"错误: {e}")
 
         print()
 

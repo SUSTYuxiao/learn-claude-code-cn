@@ -1,8 +1,8 @@
 """
-Integration tests for learn-claude-code agents.
+learn-claude-code 代理的集成测试。
 
-Comprehensive agent task tests covering v0-v4 core capabilities.
-Runs on GitHub Actions (Linux).
+覆盖 v0-v4 核心能力的综合代理任务测试。
+在 GitHub Actions (Linux) 上运行。
 """
 import os
 import sys
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def get_client():
-    """Get OpenAI-compatible client for testing."""
+    """获取用于测试的 OpenAI 兼容客户端。"""
     from openai import OpenAI
     api_key = os.getenv("TEST_API_KEY")
     base_url = os.getenv("TEST_BASE_URL", "https://api.openai-next.com/v1")
@@ -27,14 +27,14 @@ MODEL = os.getenv("TEST_MODEL", "claude-3-5-sonnet-20241022")
 
 
 # =============================================================================
-# Tool Definitions
+# 工具定义
 # =============================================================================
 
 BASH_TOOL = {
     "type": "function",
     "function": {
         "name": "bash",
-        "description": "Run a shell command",
+        "description": "运行 shell 命令",
         "parameters": {
             "type": "object",
             "properties": {"command": {"type": "string"}},
@@ -47,7 +47,7 @@ READ_FILE_TOOL = {
     "type": "function",
     "function": {
         "name": "read_file",
-        "description": "Read contents of a file",
+        "description": "读取文件内容",
         "parameters": {
             "type": "object",
             "properties": {"path": {"type": "string"}},
@@ -60,7 +60,7 @@ WRITE_FILE_TOOL = {
     "type": "function",
     "function": {
         "name": "write_file",
-        "description": "Write content to a file (creates or overwrites)",
+        "description": "将内容写入文件 (创建或覆盖)",
         "parameters": {
             "type": "object",
             "properties": {
@@ -76,7 +76,7 @@ EDIT_FILE_TOOL = {
     "type": "function",
     "function": {
         "name": "edit_file",
-        "description": "Replace old_string with new_string in a file",
+        "description": "在文件中用 new_string 替换 old_string",
         "parameters": {
             "type": "object",
             "properties": {
@@ -93,7 +93,7 @@ TODO_WRITE_TOOL = {
     "type": "function",
     "function": {
         "name": "TodoWrite",
-        "description": "Update the todo list to track task progress",
+        "description": "更新 todo 列表以跟踪任务进度",
         "parameters": {
             "type": "object",
             "properties": {
@@ -120,20 +120,20 @@ V2_TOOLS = V1_TOOLS + [TODO_WRITE_TOOL]
 
 
 # =============================================================================
-# Agent Loop Runner
+# 代理循环运行器
 # =============================================================================
 
 def execute_tool(name, args, workdir):
-    """Execute a tool and return output."""
+    """执行工具并返回输出。"""
     import subprocess
 
     if name == "bash":
         cmd = args.get("command", "")
         try:
             result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30, cwd=workdir)
-            return result.stdout + result.stderr or "(empty)"
+            return result.stdout + result.stderr or "(空)"
         except Exception as e:
-            return f"Error: {e}"
+            return f"错误: {e}"
 
     elif name == "read_file":
         path = args.get("path", "")
@@ -141,7 +141,7 @@ def execute_tool(name, args, workdir):
             with open(path, "r") as f:
                 return f.read()
         except Exception as e:
-            return f"Error: {e}"
+            return f"错误: {e}"
 
     elif name == "write_file":
         path = args.get("path", "")
@@ -149,9 +149,9 @@ def execute_tool(name, args, workdir):
         try:
             with open(path, "w") as f:
                 f.write(content)
-            return f"Written {len(content)} bytes to {path}"
+            return f"已写入 {len(content)} 字节到 {path}"
         except Exception as e:
-            return f"Error: {e}"
+            return f"错误: {e}"
 
     elif name == "edit_file":
         path = args.get("path", "")
@@ -161,36 +161,36 @@ def execute_tool(name, args, workdir):
             with open(path, "r") as f:
                 content = f.read()
             if old not in content:
-                return f"Error: '{old}' not found in file"
+                return f"错误: '{old}' 在文件中未找到"
             content = content.replace(old, new, 1)
             with open(path, "w") as f:
                 f.write(content)
-            return f"Replaced in {path}"
+            return f"已在 {path} 中替换"
         except Exception as e:
-            return f"Error: {e}"
+            return f"错误: {e}"
 
     elif name == "TodoWrite":
         items = args.get("items", [])
-        # Simulate todo tracking
+        # 模拟 todo 跟踪
         result = []
         for item in items:
             status_icon = {"pending": "[ ]", "in_progress": "[>]", "completed": "[x]"}.get(item["status"], "[ ]")
             result.append(f"{status_icon} {item['content']}")
-        return "\n".join(result) + f"\n({len([i for i in items if i['status']=='completed'])}/{len(items)} completed)"
+        return "\n".join(result) + f"\n({len([i for i in items if i['status']=='completed'])}/{len(items)} 已完成)"
 
-    return f"Unknown tool: {name}"
+    return f"未知工具: {name}"
 
 
 def run_agent_loop(client, task, tools, workdir=None, max_turns=15, system_prompt=None):
     """
-    Run a complete agent loop until done or max_turns.
-    Returns (final_response, tool_calls_made, messages)
+    运行完整的代理循环直到完成或达到 max_turns。
+    返回 (final_response, tool_calls_made, messages)
     """
     if workdir is None:
         workdir = os.getcwd()
 
     if system_prompt is None:
-        system_prompt = f"You are a coding agent at {workdir}. Use tools to complete tasks. Be concise."
+        system_prompt = f"你是一个位于 {workdir} 的编码代理。使用工具完成任务。简洁回答。"
 
     messages = [
         {"role": "system", "content": system_prompt},
@@ -239,46 +239,46 @@ def run_agent_loop(client, task, tools, workdir=None, max_turns=15, system_promp
 
 
 # =============================================================================
-# v0 Tests: Bash Only
+# v0 测试: 仅 Bash
 # =============================================================================
 
 def test_v0_bash_echo():
-    """v0: Simple bash command execution."""
+    """v0: 简单的 bash 命令执行。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     response, calls, _ = run_agent_loop(
         client,
-        "Run 'echo hello world' and tell me the output.",
+        "运行 'echo hello world' 并告诉我输出。",
         [BASH_TOOL]
     )
 
-    assert len(calls) >= 1, "Should make at least 1 tool call"
-    assert any("echo" in str(c) for c in calls), "Should run echo"
+    assert len(calls) >= 1, "应该至少有 1 次工具调用"
+    assert any("echo" in str(c) for c in calls), "应该运行 echo"
     assert response and "hello" in response.lower()
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_v0_bash_echo")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_v0_bash_echo")
     return True
 
 
 def test_v0_bash_pipeline():
-    """v0: Bash pipeline with multiple commands."""
+    """v0: 带多个命令的 Bash 管道。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        # Create test file
+        # 创建测试文件
         with open(os.path.join(tmpdir, "data.txt"), "w") as f:
             f.write("apple\nbanana\napricot\ncherry\n")
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Count how many lines in {tmpdir}/data.txt start with 'a'. Use grep and wc.",
+            f"统计 {tmpdir}/data.txt 中有多少行以 'a' 开头。使用 grep 和 wc。",
             [BASH_TOOL],
             workdir=tmpdir
         )
@@ -286,47 +286,47 @@ def test_v0_bash_pipeline():
         assert len(calls) >= 1
         assert response and "2" in response
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_v0_bash_pipeline")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_v0_bash_pipeline")
     return True
 
 
 # =============================================================================
-# v1 Tests: 4 Core Tools
+# v1 测试: 4 个核心工具
 # =============================================================================
 
 def test_v1_read_file():
-    """v1: Read file contents."""
+    """v1: 读取文件内容。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
         filepath = os.path.join(tmpdir, "secret.txt")
         with open(filepath, "w") as f:
-            f.write("The secret code is: XYZ123")
+            f.write("秘密代码是: XYZ123")
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Read {filepath} and tell me what the secret code is.",
+            f"读取 {filepath} 并告诉我秘密代码是什么。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
-        assert any(c[0] == "read_file" for c in calls), "Should use read_file"
+        assert any(c[0] == "read_file" for c in calls), "应该使用 read_file"
         assert response and "XYZ123" in response
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_v1_read_file")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_v1_read_file")
     return True
 
 
 def test_v1_write_file():
-    """v1: Create new file with write_file."""
+    """v1: 用 write_file 创建新文件。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -334,27 +334,27 @@ def test_v1_write_file():
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Create a file at {filepath} containing 'Hello, Agent!' using write_file tool.",
+            f"使用 write_file 工具在 {filepath} 创建一个包含 'Hello, Agent!' 的文件。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
-        assert any(c[0] == "write_file" for c in calls), "Should use write_file"
+        assert any(c[0] == "write_file" for c in calls), "应该使用 write_file"
         assert os.path.exists(filepath)
         with open(filepath) as f:
             content = f.read()
         assert "Hello" in content
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_v1_write_file")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_v1_write_file")
     return True
 
 
 def test_v1_edit_file():
-    """v1: Edit existing file with edit_file."""
+    """v1: 用 edit_file 编辑现有文件。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -364,26 +364,26 @@ def test_v1_edit_file():
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Edit {filepath} to change debug=false to debug=true using edit_file tool.",
+            f"使用 edit_file 工具编辑 {filepath}，将 debug=false 改为 debug=true。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
-        assert any(c[0] == "edit_file" for c in calls), "Should use edit_file"
+        assert any(c[0] == "edit_file" for c in calls), "应该使用 edit_file"
         with open(filepath) as f:
             content = f.read()
         assert "debug=true" in content
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_v1_edit_file")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_v1_edit_file")
     return True
 
 
 def test_v1_read_edit_verify():
-    """v1: Multi-tool workflow: read -> edit -> verify."""
+    """v1: 多工具工作流: 读取 -> 编辑 -> 验证。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -393,42 +393,42 @@ def test_v1_read_edit_verify():
 
         response, calls, _ = run_agent_loop(
             client,
-            f"1. Read {filepath}, 2. Change version to 2.0.0, 3. Read it again to verify.",
+            f"1. 读取 {filepath}, 2. 将版本改为 2.0.0, 3. 再次读取以验证。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
         tool_names = [c[0] for c in calls]
-        assert "read_file" in tool_names, "Should read file"
-        assert "edit_file" in tool_names or "write_file" in tool_names, "Should modify file"
+        assert "read_file" in tool_names, "应该读取文件"
+        assert "edit_file" in tool_names or "write_file" in tool_names, "应该修改文件"
 
         with open(filepath) as f:
             content = f.read()
         assert "2.0.0" in content
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_v1_read_edit_verify")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_v1_read_edit_verify")
     return True
 
 
 # =============================================================================
-# v2 Tests: Todo Tracking
+# v2 测试: Todo 跟踪
 # =============================================================================
 
 def test_v2_todo_single_task():
-    """v2: Agent uses TodoWrite for simple task."""
+    """v2: 代理对简单任务使用 TodoWrite。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        system = f"""You are a coding agent at {tmpdir}.
-Use TodoWrite to track tasks. Use write_file to create files. Be concise."""
+        system = f"""你是一个位于 {tmpdir} 的编码代理。
+使用 TodoWrite 跟踪任务。使用 write_file 创建文件。简洁回答。"""
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Create a file at {tmpdir}/hello.txt with content 'hello'. First use TodoWrite to plan, then use write_file to create the file.",
+            f"在 {tmpdir}/hello.txt 创建一个内容为 'hello' 的文件。首先使用 TodoWrite 规划，然后使用 write_file 创建文件。",
             V2_TOOLS,
             workdir=tmpdir,
             system_prompt=system,
@@ -439,112 +439,112 @@ Use TodoWrite to track tasks. Use write_file to create files. Be concise."""
         write_calls = [c for c in calls if c[0] == "write_file"]
         file_exists = os.path.exists(os.path.join(tmpdir, "hello.txt"))
 
-        print(f"TodoWrite calls: {len(todo_calls)}, write_file calls: {len(write_calls)}")
+        print(f"TodoWrite 调用: {len(todo_calls)}, write_file 调用: {len(write_calls)}")
 
-        # Pass if file created (core functionality)
-        # TodoWrite is optional for simple tasks
-        assert file_exists or len(write_calls) >= 1, "Should attempt to create file"
+        # 如果文件创建成功则通过 (核心功能)
+        # 对于简单任务 TodoWrite 是可选的
+        assert file_exists or len(write_calls) >= 1, "应该尝试创建文件"
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_v2_todo_single_task")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_v2_todo_single_task")
     return True
 
 
 def test_v2_todo_multi_step():
-    """v2: Agent uses TodoWrite for multi-step task."""
+    """v2: 代理对多步骤任务使用 TodoWrite。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        system = f"""You are a coding agent at {tmpdir}.
-Use TodoWrite to plan multi-step tasks. Use write_file to create files. Complete all steps."""
+        system = f"""你是一个位于 {tmpdir} 的编码代理。
+使用 TodoWrite 规划多步骤任务。使用 write_file 创建文件。完成所有步骤。"""
 
         response, calls, _ = run_agent_loop(
             client,
-            f"""Create 3 files in {tmpdir}:
-1. Use write_file to create a.txt with content 'A'
-2. Use write_file to create b.txt with content 'B'
-3. Use write_file to create c.txt with content 'C'
-Use TodoWrite to track progress. Execute all steps.""",
+            f"""在 {tmpdir} 中创建 3 个文件:
+1. 使用 write_file 创建 a.txt，内容为 'A'
+2. 使用 write_file 创建 b.txt，内容为 'B'
+3. 使用 write_file 创建 c.txt，内容为 'C'
+使用 TodoWrite 跟踪进度。执行所有步骤。""",
             V2_TOOLS,
             workdir=tmpdir,
             system_prompt=system,
             max_turns=25
         )
 
-        # Check files created
+        # 检查文件是否创建
         files_created = sum(1 for f in ["a.txt", "b.txt", "c.txt"]
                           if os.path.exists(os.path.join(tmpdir, f)))
 
         write_calls = [c for c in calls if c[0] == "write_file"]
         todo_calls = [c for c in calls if c[0] == "TodoWrite"]
 
-        print(f"Files created: {files_created}/3, write_file calls: {len(write_calls)}, TodoWrite calls: {len(todo_calls)}")
+        print(f"创建的文件: {files_created}/3, write_file 调用: {len(write_calls)}, TodoWrite 调用: {len(todo_calls)}")
 
-        # Pass if at least 2 files created or 2 write attempts made
-        assert files_created >= 2 or len(write_calls) >= 2, f"Should create/attempt at least 2 files"
+        # 如果至少创建了 2 个文件或尝试了 2 次写入则通过
+        assert files_created >= 2 or len(write_calls) >= 2, f"应该创建/尝试至少 2 个文件"
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_v2_todo_multi_step")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_v2_todo_multi_step")
     return True
 
 
 # =============================================================================
-# Error Handling Tests
+# 错误处理测试
 # =============================================================================
 
 def test_error_file_not_found():
-    """Error: Agent handles missing file gracefully."""
+    """错误: 代理优雅地处理缺失文件。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
         response, calls, _ = run_agent_loop(
             client,
-            f"Read the file {tmpdir}/nonexistent.txt and tell me if it exists.",
+            f"读取文件 {tmpdir}/nonexistent.txt 并告诉我它是否存在。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
-        assert response is not None, "Should return a response"
-        # Agent should acknowledge file doesn't exist
-        assert any(word in response.lower() for word in ["not", "error", "exist", "found", "cannot"])
+        assert response is not None, "应该返回响应"
+        # 代理应该确认文件不存在
+        assert any(word in response.lower() for word in ["not", "error", "exist", "found", "cannot", "不", "错误", "存在", "找到"])
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_error_file_not_found")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_error_file_not_found")
     return True
 
 
 def test_error_command_fails():
-    """Error: Agent handles failed command gracefully."""
+    """错误: 代理优雅地处理失败的命令。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     response, calls, _ = run_agent_loop(
         client,
-        "Run the command 'nonexistent_command_xyz' and tell me what happens.",
+        "运行命令 'nonexistent_command_xyz' 并告诉我发生了什么。",
         [BASH_TOOL]
     )
 
     assert response is not None
-    assert any(word in response.lower() for word in ["not found", "error", "fail", "command"])
+    assert any(word in response.lower() for word in ["not found", "error", "fail", "command", "未找到", "错误", "失败", "命令"])
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_error_command_fails")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_error_command_fails")
     return True
 
 
 def test_error_edit_string_not_found():
-    """Error: Agent handles edit with missing string."""
+    """错误: 代理处理缺失字符串的编辑。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -554,111 +554,112 @@ def test_error_edit_string_not_found():
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Edit {filepath} to replace 'xyz123' with 'abc'. Tell me if it worked.",
+            f"编辑 {filepath} 将 'xyz123' 替换为 'abc'。告诉我是否成功。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
         assert response is not None
-        # Model should report the issue - check for common phrases or that it tried edit
+        # 模型应该报告问题 - 检查常见短语或它尝试了编辑
         resp_lower = response.lower()
         edit_calls = [c for c in calls if c[0] == "edit_file"]
-        # Either reports error or tried the edit (which returns error in tool result)
+        # 要么报告错误，要么尝试了编辑 (工具结果中返回错误)
         error_phrases = ["not found", "error", "doesn't", "cannot", "couldn't", "didn't",
-                        "wasn't", "unable", "no such", "not exist", "failed", "xyz123"]
+                        "wasn't", "unable", "no such", "not exist", "failed", "xyz123",
+                        "未找到", "错误", "不能", "无法", "失败"]
         found_error = any(phrase in resp_lower for phrase in error_phrases)
-        assert found_error or len(edit_calls) >= 1, "Should report error or attempt edit"
+        assert found_error or len(edit_calls) >= 1, "应该报告错误或尝试编辑"
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_error_edit_string_not_found")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_error_edit_string_not_found")
     return True
 
 
 # =============================================================================
-# Complex Workflow Tests
+# 复杂工作流测试
 # =============================================================================
 
 def test_workflow_create_python_script():
-    """Workflow: Create and run a Python script."""
+    """工作流: 创建并运行 Python 脚本。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
         response, calls, _ = run_agent_loop(
             client,
-            f"Create a Python script at {tmpdir}/calc.py that prints 2+2, then run it with python3.",
+            f"在 {tmpdir}/calc.py 创建一个打印 2+2 的 Python 脚本，然后用 python3 运行它。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
-        assert os.path.exists(os.path.join(tmpdir, "calc.py")), "Script should exist"
+        assert os.path.exists(os.path.join(tmpdir, "calc.py")), "脚本应该存在"
         tool_names = [c[0] for c in calls]
-        assert "write_file" in tool_names, "Should write file"
-        assert "bash" in tool_names, "Should run bash"
+        assert "write_file" in tool_names, "应该写入文件"
+        assert "bash" in tool_names, "应该运行 bash"
         assert response and "4" in response
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_workflow_create_python_script")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_workflow_create_python_script")
     return True
 
 
 def test_workflow_find_and_replace():
-    """Workflow: Find files and replace content."""
+    """工作流: 查找文件并替换内容。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        # Create multiple files
+        # 创建多个文件
         for i, content in enumerate(["foo=old", "bar=old", "baz=new"]):
             with open(os.path.join(tmpdir, f"file{i}.txt"), "w") as f:
                 f.write(content)
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Find all .txt files in {tmpdir} containing 'old' and change 'old' to 'NEW'.",
+            f"找到 {tmpdir} 中所有包含 'old' 的 .txt 文件，并将 'old' 改为 'NEW'。",
             V1_TOOLS,
             workdir=tmpdir,
             max_turns=20
         )
 
-        # Check modifications
+        # 检查修改
         modified = 0
         for i in range(3):
             with open(os.path.join(tmpdir, f"file{i}.txt")) as f:
                 if "NEW" in f.read():
                     modified += 1
 
-        assert modified >= 2, f"Should modify at least 2 files, got {modified}"
+        assert modified >= 2, f"应该修改至少 2 个文件，实际修改了 {modified}"
 
-    print(f"Tool calls: {len(calls)}, Files modified: {modified}")
-    print("PASS: test_workflow_find_and_replace")
+    print(f"工具调用: {len(calls)}, 修改的文件: {modified}")
+    print("通过: test_workflow_find_and_replace")
     return True
 
 
 def test_workflow_directory_setup():
-    """Workflow: Create directory structure with files."""
+    """工作流: 创建带文件的目录结构。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
         response, calls, _ = run_agent_loop(
             client,
-            f"""In {tmpdir}, create this structure:
-- src/main.py (content: print('main'))
-- src/utils.py (content: print('utils'))
-- README.md (content: '# Project')""",
+            f"""在 {tmpdir} 中创建这个结构:
+- src/main.py (内容: print('main'))
+- src/utils.py (内容: print('utils'))
+- README.md (内容: '# Project')""",
             V1_TOOLS,
             workdir=tmpdir,
             max_turns=20
         )
 
-        # Check structure
+        # 检查结构
         checks = [
             os.path.exists(os.path.join(tmpdir, "src", "main.py")),
             os.path.exists(os.path.join(tmpdir, "src", "utils.py")),
@@ -666,79 +667,79 @@ def test_workflow_directory_setup():
         ]
 
         passed = sum(checks)
-        assert passed >= 2, f"Should create at least 2/3 items, got {passed}"
+        assert passed >= 2, f"应该创建至少 2/3 项，实际创建了 {passed}"
 
-    print(f"Tool calls: {len(calls)}, Items created: {passed}/3")
-    print("PASS: test_workflow_directory_setup")
+    print(f"工具调用: {len(calls)}, 创建的项: {passed}/3")
+    print("通过: test_workflow_directory_setup")
     return True
 
 
 # =============================================================================
-# Edge Case Tests
+# 边界情况测试
 # =============================================================================
 
 def test_edge_unicode_content():
-    """Edge case: Handle unicode content in files."""
+    """边界情况: 处理文件中的 unicode 内容。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        unicode_content = "Hello World\nChinese: \u4e2d\u6587\nEmoji: \u2728\nJapanese: \u3053\u3093\u306b\u3061\u306f"
+        unicode_content = "Hello World\n中文: 你好\nEmoji: ✨\n日本語: こんにちは"
         filepath = os.path.join(tmpdir, "unicode.txt")
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Create a file at {filepath} with this content:\n{unicode_content}\nThen read it back and confirm the content.",
+            f"在 {filepath} 创建一个包含以下内容的文件:\n{unicode_content}\n然后读取它并确认内容。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
-        assert os.path.exists(filepath), "File should exist"
+        assert os.path.exists(filepath), "文件应该存在"
         with open(filepath, encoding='utf-8') as f:
             content = f.read()
-        # Check at least some unicode preserved
-        assert "\u4e2d" in content or "Chinese" in content or len(content) > 10
+        # 检查至少保留了一些 unicode
+        assert "中" in content or "Chinese" in content or len(content) > 10
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_edge_unicode_content")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_edge_unicode_content")
     return True
 
 
 def test_edge_empty_file():
-    """Edge case: Handle empty file operations."""
+    """边界情况: 处理空文件操作。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        # Create empty file
+        # 创建空文件
         filepath = os.path.join(tmpdir, "empty.txt")
         with open(filepath, "w") as f:
             pass
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Read the file {filepath} and tell me if it's empty or has content.",
+            f"读取文件 {filepath} 并告诉我它是空的还是有内容。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
         assert response is not None
-        assert any(w in response.lower() for w in ["empty", "no content", "nothing", "0 bytes", "blank"])
+        assert any(w in response.lower() for w in ["empty", "no content", "nothing", "0 bytes", "blank", "空", "没有内容"])
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_edge_empty_file")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_edge_empty_file")
     return True
 
 
 def test_edge_special_chars_in_content():
-    """Edge case: Handle special characters in file content."""
+    """边界情况: 处理文件内容中的特殊字符。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -747,33 +748,33 @@ def test_edge_special_chars_in_content():
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Create a file at {filepath} containing special characters like quotes, dollar signs, and backticks. Content:\n{special_content}",
+            f"在 {filepath} 创建一个包含特殊字符如引号、美元符号和反引号的文件。内容:\n{special_content}",
             V1_TOOLS,
             workdir=tmpdir
         )
 
-        assert os.path.exists(filepath), "File should exist"
+        assert os.path.exists(filepath), "文件应该存在"
         with open(filepath) as f:
             content = f.read()
-        # Should have at least some content
+        # 应该有一些内容
         assert len(content) > 5
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_edge_special_chars_in_content")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_edge_special_chars_in_content")
     return True
 
 
 def test_edge_multiline_edit():
-    """Edge case: Edit operation spanning multiple lines."""
+    """边界情况: 跨多行的编辑操作。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
         filepath = os.path.join(tmpdir, "multi.txt")
         original = """def old_function():
-    # old implementation
+    # 旧实现
     return "old"
 """
         with open(filepath, "w") as f:
@@ -781,7 +782,7 @@ def test_edge_multiline_edit():
 
         response, calls, _ = run_agent_loop(
             client,
-            f"In {filepath}, replace the entire function 'old_function' with a new function called 'new_function' that returns 'new'.",
+            f"在 {filepath} 中，将整个函数 'old_function' 替换为一个名为 'new_function' 的新函数，返回 'new'。",
             V1_TOOLS,
             workdir=tmpdir
         )
@@ -790,16 +791,16 @@ def test_edge_multiline_edit():
             content = f.read()
         assert "new" in content.lower()
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_edge_multiline_edit")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_edge_multiline_edit")
     return True
 
 
 def test_edge_nested_directory():
-    """Edge case: Create deeply nested directory structure."""
+    """边界情况: 创建深度嵌套的目录结构。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -807,68 +808,68 @@ def test_edge_nested_directory():
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Create a file at {deep_path} with content 'deep content'. The directories may not exist yet.",
+            f"在 {deep_path} 创建一个内容为 'deep content' 的文件。目录可能还不存在。",
             V1_TOOLS,
             workdir=tmpdir
         )
 
-        # Check if file was created (via write_file or bash mkdir -p)
+        # 检查文件是否创建 (通过 write_file 或 bash mkdir -p)
         file_exists = os.path.exists(deep_path)
         dir_exists = os.path.exists(os.path.join(tmpdir, "a", "b", "c"))
 
-        assert file_exists or dir_exists, "Should create nested structure"
+        assert file_exists or dir_exists, "应该创建嵌套结构"
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_edge_nested_directory")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_edge_nested_directory")
     return True
 
 
 def test_edge_large_output():
-    """Edge case: Handle large command output."""
+    """边界情况: 处理大量命令输出。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        # Create a file with many lines
+        # 创建一个有很多行的文件
         filepath = os.path.join(tmpdir, "large.txt")
         with open(filepath, "w") as f:
             for i in range(500):
-                f.write(f"Line {i}: This is a test line with some content.\n")
+                f.write(f"第 {i} 行: 这是一行带有一些内容的测试行。\n")
 
         response, calls, _ = run_agent_loop(
             client,
-            f"Count the number of lines in {filepath}.",
+            f"统计 {filepath} 中的行数。",
             [BASH_TOOL],
             workdir=tmpdir
         )
 
         assert response is not None
-        assert "500" in response or "lines" in response.lower()
+        assert "500" in response or "lines" in response.lower() or "行" in response
 
-    print(f"Tool calls: {len(calls)}")
-    print("PASS: test_edge_large_output")
+    print(f"工具调用: {len(calls)}")
+    print("通过: test_edge_large_output")
     return True
 
 
 def test_edge_concurrent_files():
-    """Edge case: Create multiple files in sequence."""
+    """边界情况: 按顺序创建多个文件。"""
     client = get_client()
     if not client:
-        print("SKIP: No API key")
+        print("跳过: 没有 API key")
         return True
 
     with tempfile.TemporaryDirectory() as tmpdir:
         response, calls, _ = run_agent_loop(
             client,
-            f"""Create 5 numbered files in {tmpdir}:
-- file1.txt with content '1'
-- file2.txt with content '2'
-- file3.txt with content '3'
-- file4.txt with content '4'
-- file5.txt with content '5'
-Do this as efficiently as possible.""",
+            f"""在 {tmpdir} 中创建 5 个编号文件:
+- file1.txt 内容为 '1'
+- file2.txt 内容为 '2'
+- file3.txt 内容为 '3'
+- file4.txt 内容为 '4'
+- file5.txt 内容为 '5'
+尽可能高效地完成。""",
             V1_TOOLS,
             workdir=tmpdir,
             max_turns=20
@@ -877,39 +878,39 @@ Do this as efficiently as possible.""",
         files_created = sum(1 for i in range(1, 6)
                           if os.path.exists(os.path.join(tmpdir, f"file{i}.txt")))
 
-        assert files_created >= 4, f"Should create at least 4/5 files, got {files_created}"
+        assert files_created >= 4, f"应该创建至少 4/5 个文件，实际创建了 {files_created}"
 
-    print(f"Tool calls: {len(calls)}, Files created: {files_created}/5")
-    print("PASS: test_edge_concurrent_files")
+    print(f"工具调用: {len(calls)}, 创建的文件: {files_created}/5")
+    print("通过: test_edge_concurrent_files")
     return True
 
 
 # =============================================================================
-# Main
+# 主函数
 # =============================================================================
 
 if __name__ == "__main__":
     tests = [
-        # v0: Bash only
+        # v0: 仅 Bash
         test_v0_bash_echo,
         test_v0_bash_pipeline,
-        # v1: 4 core tools
+        # v1: 4 个核心工具
         test_v1_read_file,
         test_v1_write_file,
         test_v1_edit_file,
         test_v1_read_edit_verify,
-        # v2: Todo tracking
+        # v2: Todo 跟踪
         test_v2_todo_single_task,
         test_v2_todo_multi_step,
-        # Error handling
+        # 错误处理
         test_error_file_not_found,
         test_error_command_fails,
         test_error_edit_string_not_found,
-        # Complex workflows
+        # 复杂工作流
         test_workflow_create_python_script,
         test_workflow_find_and_replace,
         test_workflow_directory_setup,
-        # Edge cases
+        # 边界情况
         test_edge_unicode_content,
         test_edge_empty_file,
         test_edge_special_chars_in_content,
@@ -923,24 +924,24 @@ if __name__ == "__main__":
     for test_fn in tests:
         name = test_fn.__name__
         print(f"\n{'='*60}")
-        print(f"Running: {name}")
+        print(f"运行: {name}")
         print('='*60)
         try:
             if not test_fn():
                 failed.append(name)
         except Exception as e:
-            print(f"FAILED: {e}")
+            print(f"失败: {e}")
             import traceback
             traceback.print_exc()
             failed.append(name)
 
     print(f"\n{'='*60}")
-    print(f"Results: {len(tests) - len(failed)}/{len(tests)} passed")
+    print(f"结果: {len(tests) - len(failed)}/{len(tests)} 通过")
     print('='*60)
 
     if failed:
-        print(f"FAILED: {failed}")
+        print(f"失败: {failed}")
         sys.exit(1)
     else:
-        print("All integration tests passed!")
+        print("所有集成测试通过!")
         sys.exit(0)

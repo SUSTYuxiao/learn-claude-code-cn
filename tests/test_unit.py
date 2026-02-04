@@ -1,7 +1,7 @@
 """
-Unit tests for learn-claude-code agents.
+learn-claude-code 代理的单元测试。
 
-These tests don't require API calls - they verify code structure and logic.
+这些测试不需要 API 调用 - 它们验证代码结构和逻辑。
 """
 import os
 import sys
@@ -11,11 +11,11 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 # =============================================================================
-# Import Tests
+# 导入测试
 # =============================================================================
 
 def test_imports():
-    """Test that all agent modules can be imported."""
+    """测试所有代理模块可以被导入。"""
     agents = [
         "v0_bash_agent",
         "v0_bash_agent_mini",
@@ -27,74 +27,74 @@ def test_imports():
 
     for agent in agents:
         spec = importlib.util.find_spec(agent)
-        assert spec is not None, f"Failed to find {agent}"
-        print(f"  Found: {agent}")
+        assert spec is not None, f"找不到 {agent}"
+        print(f"  找到: {agent}")
 
-    print("PASS: test_imports")
+    print("通过: test_imports")
     return True
 
 
 # =============================================================================
-# TodoManager Tests
+# TodoManager 测试
 # =============================================================================
 
 def test_todo_manager_basic():
-    """Test TodoManager basic operations."""
+    """测试 TodoManager 基本操作。"""
     from v2_todo_agent import TodoManager
 
     tm = TodoManager()
 
-    # Test valid update
+    # 测试有效更新
     result = tm.update([
-        {"content": "Task 1", "status": "pending", "activeForm": "Doing task 1"},
-        {"content": "Task 2", "status": "in_progress", "activeForm": "Doing task 2"},
+        {"content": "任务 1", "status": "pending", "activeForm": "正在做任务 1"},
+        {"content": "任务 2", "status": "in_progress", "activeForm": "正在做任务 2"},
     ])
 
-    assert "Task 1" in result
-    assert "Task 2" in result
+    assert "任务 1" in result
+    assert "任务 2" in result
     assert len(tm.items) == 2
 
-    print("PASS: test_todo_manager_basic")
+    print("通过: test_todo_manager_basic")
     return True
 
 
 def test_todo_manager_constraints():
-    """Test TodoManager enforces constraints."""
+    """测试 TodoManager 强制约束。"""
     from v2_todo_agent import TodoManager
 
     tm = TodoManager()
 
-    # Test: only one in_progress allowed (should raise or return error)
+    # 测试: 只允许一个 in_progress (应该抛出异常或返回错误)
     try:
         result = tm.update([
-            {"content": "Task 1", "status": "in_progress", "activeForm": "Doing 1"},
-            {"content": "Task 2", "status": "in_progress", "activeForm": "Doing 2"},
+            {"content": "任务 1", "status": "in_progress", "activeForm": "正在做 1"},
+            {"content": "任务 2", "status": "in_progress", "activeForm": "正在做 2"},
         ])
-        # If no exception, check result contains error
-        assert "Error" in result or "error" in result.lower()
+        # 如果没有异常，检查结果是否包含错误
+        assert "Error" in result or "error" in result.lower() or "错误" in result
     except ValueError as e:
-        # Exception is expected - constraint enforced
+        # 预期会抛出异常 - 约束被强制执行
         assert "in_progress" in str(e).lower()
 
-    # Test: max 20 items
+    # 测试: 最多 20 项
     tm2 = TodoManager()
-    many_items = [{"content": f"Task {i}", "status": "pending", "activeForm": f"Doing {i}"} for i in range(25)]
+    many_items = [{"content": f"任务 {i}", "status": "pending", "activeForm": f"正在做 {i}"} for i in range(25)]
     try:
         tm2.update(many_items)
     except ValueError:
-        pass  # Exception is fine
+        pass  # 异常是可以的
     assert len(tm2.items) <= 20
 
-    print("PASS: test_todo_manager_constraints")
+    print("通过: test_todo_manager_constraints")
     return True
 
 
 # =============================================================================
-# Reminder Tests
+# 提醒测试
 # =============================================================================
 
 def test_reminder_constants():
-    """Test reminder constants are defined correctly."""
+    """测试提醒常量定义正确。"""
     from v2_todo_agent import INITIAL_REMINDER, NAG_REMINDER
 
     assert "<reminder>" in INITIAL_REMINDER
@@ -103,53 +103,53 @@ def test_reminder_constants():
     assert "</reminder>" in NAG_REMINDER
     assert "todo" in NAG_REMINDER.lower() or "Todo" in NAG_REMINDER
 
-    print("PASS: test_reminder_constants")
+    print("通过: test_reminder_constants")
     return True
 
 
 def test_nag_reminder_in_agent_loop():
-    """Test NAG_REMINDER injection is inside agent_loop."""
+    """测试 NAG_REMINDER 注入在 agent_loop 内部。"""
     import inspect
     from v2_todo_agent import agent_loop, NAG_REMINDER
 
     source = inspect.getsource(agent_loop)
 
-    # NAG_REMINDER should be referenced in agent_loop
-    assert "NAG_REMINDER" in source, "NAG_REMINDER should be in agent_loop"
-    assert "rounds_without_todo" in source, "rounds_without_todo check should be in agent_loop"
-    assert "results.insert" in source or "results.append" in source, "Should inject into results"
+    # NAG_REMINDER 应该在 agent_loop 中被引用
+    assert "NAG_REMINDER" in source, "NAG_REMINDER 应该在 agent_loop 中"
+    assert "rounds_without_todo" in source, "rounds_without_todo 检查应该在 agent_loop 中"
+    assert "results.insert" in source or "results.append" in source, "应该注入到 results 中"
 
-    print("PASS: test_nag_reminder_in_agent_loop")
+    print("通过: test_nag_reminder_in_agent_loop")
     return True
 
 
 # =============================================================================
-# Configuration Tests
+# 配置测试
 # =============================================================================
 
 def test_env_config():
-    """Test environment variable configuration."""
-    # Save original values
+    """测试环境变量配置。"""
+    # 保存原始值
     orig_model = os.environ.get("MODEL_ID")
     orig_base = os.environ.get("ANTHROPIC_BASE_URL")
 
     try:
-        # Set test values
+        # 设置测试值
         os.environ["MODEL_ID"] = "test-model-123"
         os.environ["ANTHROPIC_BASE_URL"] = "https://test.example.com"
 
-        # Re-import to pick up new env vars
+        # 重新导入以获取新的环境变量
         import importlib
         import v1_basic_agent
         importlib.reload(v1_basic_agent)
 
-        assert v1_basic_agent.MODEL == "test-model-123", f"MODEL should be test-model-123, got {v1_basic_agent.MODEL}"
+        assert v1_basic_agent.MODEL == "test-model-123", f"MODEL 应该是 test-model-123，实际是 {v1_basic_agent.MODEL}"
 
-        print("PASS: test_env_config")
+        print("通过: test_env_config")
         return True
 
     finally:
-        # Restore original values
+        # 恢复原始值
         if orig_model:
             os.environ["MODEL_ID"] = orig_model
         else:
@@ -161,7 +161,7 @@ def test_env_config():
 
 
 def test_default_model():
-    """Test default model when env var not set."""
+    """测试未设置环境变量时的默认模型。"""
     orig = os.environ.pop("MODEL_ID", None)
 
     try:
@@ -169,9 +169,9 @@ def test_default_model():
         import v1_basic_agent
         importlib.reload(v1_basic_agent)
 
-        assert "claude" in v1_basic_agent.MODEL.lower(), f"Default model should contain 'claude': {v1_basic_agent.MODEL}"
+        assert "claude" in v1_basic_agent.MODEL.lower(), f"默认模型应该包含 'claude': {v1_basic_agent.MODEL}"
 
-        print("PASS: test_default_model")
+        print("通过: test_default_model")
         return True
 
     finally:
@@ -180,17 +180,17 @@ def test_default_model():
 
 
 # =============================================================================
-# Tool Schema Tests
+# 工具模式测试
 # =============================================================================
 
 def test_tool_schemas():
-    """Test tool schemas are valid."""
+    """测试工具模式有效。"""
     from v1_basic_agent import TOOLS
 
     required_tools = {"bash", "read_file", "write_file", "edit_file"}
     tool_names = {t["name"] for t in TOOLS}
 
-    assert required_tools.issubset(tool_names), f"Missing tools: {required_tools - tool_names}"
+    assert required_tools.issubset(tool_names), f"缺少工具: {required_tools - tool_names}"
 
     for tool in TOOLS:
         assert "name" in tool
@@ -198,134 +198,134 @@ def test_tool_schemas():
         assert "input_schema" in tool
         assert tool["input_schema"].get("type") == "object"
 
-    print("PASS: test_tool_schemas")
+    print("通过: test_tool_schemas")
     return True
 
 
 # =============================================================================
-# TodoManager Edge Case Tests
+# TodoManager 边界情况测试
 # =============================================================================
 
 def test_todo_manager_empty_list():
-    """Test TodoManager handles empty list."""
+    """测试 TodoManager 处理空列表。"""
     from v2_todo_agent import TodoManager
 
     tm = TodoManager()
     result = tm.update([])
 
-    assert "No todos" in result or len(tm.items) == 0
-    print("PASS: test_todo_manager_empty_list")
+    assert "没有 todo" in result or "No todos" in result or len(tm.items) == 0
+    print("通过: test_todo_manager_empty_list")
     return True
 
 
 def test_todo_manager_status_transitions():
-    """Test TodoManager status transitions."""
+    """测试 TodoManager 状态转换。"""
     from v2_todo_agent import TodoManager
 
     tm = TodoManager()
 
-    # Start with pending
-    tm.update([{"content": "Task", "status": "pending", "activeForm": "Doing task"}])
+    # 从 pending 开始
+    tm.update([{"content": "任务", "status": "pending", "activeForm": "正在做任务"}])
     assert tm.items[0]["status"] == "pending"
 
-    # Move to in_progress
-    tm.update([{"content": "Task", "status": "in_progress", "activeForm": "Doing task"}])
+    # 转到 in_progress
+    tm.update([{"content": "任务", "status": "in_progress", "activeForm": "正在做任务"}])
     assert tm.items[0]["status"] == "in_progress"
 
-    # Complete
-    tm.update([{"content": "Task", "status": "completed", "activeForm": "Doing task"}])
+    # 完成
+    tm.update([{"content": "任务", "status": "completed", "activeForm": "正在做任务"}])
     assert tm.items[0]["status"] == "completed"
 
-    print("PASS: test_todo_manager_status_transitions")
+    print("通过: test_todo_manager_status_transitions")
     return True
 
 
 def test_todo_manager_missing_fields():
-    """Test TodoManager rejects items with missing fields."""
+    """测试 TodoManager 拒绝缺少字段的项。"""
     from v2_todo_agent import TodoManager
 
     tm = TodoManager()
 
-    # Missing content
+    # 缺少 content
     try:
-        tm.update([{"status": "pending", "activeForm": "Doing"}])
-        assert False, "Should reject missing content"
+        tm.update([{"status": "pending", "activeForm": "正在做"}])
+        assert False, "应该拒绝缺少 content"
     except ValueError:
         pass
 
-    # Missing activeForm
+    # 缺少 activeForm
     try:
-        tm.update([{"content": "Task", "status": "pending"}])
-        assert False, "Should reject missing activeForm"
+        tm.update([{"content": "任务", "status": "pending"}])
+        assert False, "应该拒绝缺少 activeForm"
     except ValueError:
         pass
 
-    print("PASS: test_todo_manager_missing_fields")
+    print("通过: test_todo_manager_missing_fields")
     return True
 
 
 def test_todo_manager_invalid_status():
-    """Test TodoManager rejects invalid status values."""
+    """测试 TodoManager 拒绝无效的状态值。"""
     from v2_todo_agent import TodoManager
 
     tm = TodoManager()
 
     try:
-        tm.update([{"content": "Task", "status": "invalid", "activeForm": "Doing"}])
-        assert False, "Should reject invalid status"
+        tm.update([{"content": "任务", "status": "invalid", "activeForm": "正在做"}])
+        assert False, "应该拒绝无效状态"
     except ValueError as e:
-        assert "status" in str(e).lower()
+        assert "status" in str(e).lower() or "状态" in str(e)
 
-    print("PASS: test_todo_manager_invalid_status")
+    print("通过: test_todo_manager_invalid_status")
     return True
 
 
 def test_todo_manager_render_format():
-    """Test TodoManager render format."""
+    """测试 TodoManager 渲染格式。"""
     from v2_todo_agent import TodoManager
 
     tm = TodoManager()
     tm.update([
-        {"content": "Task A", "status": "completed", "activeForm": "A"},
-        {"content": "Task B", "status": "in_progress", "activeForm": "B"},
-        {"content": "Task C", "status": "pending", "activeForm": "C"},
+        {"content": "任务 A", "status": "completed", "activeForm": "A"},
+        {"content": "任务 B", "status": "in_progress", "activeForm": "B"},
+        {"content": "任务 C", "status": "pending", "activeForm": "C"},
     ])
 
     result = tm.render()
-    assert "[x] Task A" in result
-    assert "[>] Task B" in result
-    assert "[ ] Task C" in result
-    assert "1/3" in result  # Format may vary: "done" or "completed"
+    assert "[x] 任务 A" in result
+    assert "[>] 任务 B" in result
+    assert "[ ] 任务 C" in result
+    assert "1/3" in result  # 格式可能不同: "完成" 或 "done"
 
-    print("PASS: test_todo_manager_render_format")
+    print("通过: test_todo_manager_render_format")
     return True
 
 
 # =============================================================================
-# v3 Agent Type Registry Tests
+# v3 代理类型注册表测试
 # =============================================================================
 
 def test_v3_agent_types_structure():
-    """Test v3 AGENT_TYPES structure."""
+    """测试 v3 AGENT_TYPES 结构。"""
     from v3_subagent import AGENT_TYPES
 
     required_types = {"explore", "code", "plan"}
     assert set(AGENT_TYPES.keys()) == required_types
 
     for name, config in AGENT_TYPES.items():
-        assert "description" in config, f"{name} missing description"
-        assert "tools" in config, f"{name} missing tools"
-        assert "prompt" in config, f"{name} missing prompt"
+        assert "description" in config, f"{name} 缺少 description"
+        assert "tools" in config, f"{name} 缺少 tools"
+        assert "prompt" in config, f"{name} 缺少 prompt"
 
-    print("PASS: test_v3_agent_types_structure")
+    print("通过: test_v3_agent_types_structure")
     return True
 
 
 def test_v3_get_tools_for_agent():
-    """Test v3 get_tools_for_agent filters correctly."""
+    """测试 v3 get_tools_for_agent 正确过滤。"""
     from v3_subagent import get_tools_for_agent, BASE_TOOLS
 
-    # explore: read-only
+    # explore: 只读
     explore_tools = get_tools_for_agent("explore")
     explore_names = {t["name"] for t in explore_tools}
     assert "bash" in explore_names
@@ -333,35 +333,35 @@ def test_v3_get_tools_for_agent():
     assert "write_file" not in explore_names
     assert "edit_file" not in explore_names
 
-    # code: all base tools
+    # code: 所有基础工具
     code_tools = get_tools_for_agent("code")
     assert len(code_tools) == len(BASE_TOOLS)
 
-    # plan: read-only
+    # plan: 只读
     plan_tools = get_tools_for_agent("plan")
     plan_names = {t["name"] for t in plan_tools}
     assert "write_file" not in plan_names
 
-    print("PASS: test_v3_get_tools_for_agent")
+    print("通过: test_v3_get_tools_for_agent")
     return True
 
 
 def test_v3_get_agent_descriptions():
-    """Test v3 get_agent_descriptions output."""
+    """测试 v3 get_agent_descriptions 输出。"""
     from v3_subagent import get_agent_descriptions
 
     desc = get_agent_descriptions()
     assert "explore" in desc
     assert "code" in desc
     assert "plan" in desc
-    assert "Read-only" in desc or "read" in desc.lower()
+    assert "只读" in desc or "read" in desc.lower()
 
-    print("PASS: test_v3_get_agent_descriptions")
+    print("通过: test_v3_get_agent_descriptions")
     return True
 
 
 def test_v3_task_tool_schema():
-    """Test v3 Task tool schema."""
+    """测试 v3 Task 工具模式。"""
     from v3_subagent import TASK_TOOL, AGENT_TYPES
 
     assert TASK_TOOL["name"] == "Task"
@@ -371,31 +371,31 @@ def test_v3_task_tool_schema():
     assert "agent_type" in schema["properties"]
     assert set(schema["properties"]["agent_type"]["enum"]) == set(AGENT_TYPES.keys())
 
-    print("PASS: test_v3_task_tool_schema")
+    print("通过: test_v3_task_tool_schema")
     return True
 
 
 # =============================================================================
-# v4 SkillLoader Tests
+# v4 SkillLoader 测试
 # =============================================================================
 
 def test_v4_skill_loader_init():
-    """Test v4 SkillLoader initialization."""
+    """测试 v4 SkillLoader 初始化。"""
     from v4_skills_agent import SkillLoader
     from pathlib import Path
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        # Empty skills dir
+        # 空的 skills 目录
         loader = SkillLoader(Path(tmpdir))
         assert len(loader.skills) == 0
 
-    print("PASS: test_v4_skill_loader_init")
+    print("通过: test_v4_skill_loader_init")
     return True
 
 
 def test_v4_skill_loader_parse_valid():
-    """Test v4 SkillLoader parses valid SKILL.md."""
+    """测试 v4 SkillLoader 解析有效的 SKILL.md。"""
     from v4_skills_agent import SkillLoader
     from pathlib import Path
     import tempfile
@@ -407,25 +407,25 @@ def test_v4_skill_loader_parse_valid():
         skill_md = skill_dir / "SKILL.md"
         skill_md.write_text("""---
 name: test
-description: A test skill for testing
+description: 用于测试的测试 skill
 ---
 
-# Test Skill
+# 测试 Skill
 
-This is the body content.
+这是正文内容。
 """)
 
         loader = SkillLoader(Path(tmpdir))
         assert "test" in loader.skills
-        assert loader.skills["test"]["description"] == "A test skill for testing"
-        assert "body content" in loader.skills["test"]["body"]
+        assert loader.skills["test"]["description"] == "用于测试的测试 skill"
+        assert "正文内容" in loader.skills["test"]["body"]
 
-    print("PASS: test_v4_skill_loader_parse_valid")
+    print("通过: test_v4_skill_loader_parse_valid")
     return True
 
 
 def test_v4_skill_loader_parse_invalid():
-    """Test v4 SkillLoader rejects invalid SKILL.md."""
+    """测试 v4 SkillLoader 拒绝无效的 SKILL.md。"""
     from v4_skills_agent import SkillLoader
     from pathlib import Path
     import tempfile
@@ -434,19 +434,19 @@ def test_v4_skill_loader_parse_invalid():
         skill_dir = Path(tmpdir) / "bad-skill"
         skill_dir.mkdir()
 
-        # Missing frontmatter
+        # 缺少 frontmatter
         skill_md = skill_dir / "SKILL.md"
-        skill_md.write_text("# No frontmatter\n\nJust content.")
+        skill_md.write_text("# 没有 frontmatter\n\n只有内容。")
 
         loader = SkillLoader(Path(tmpdir))
         assert "bad-skill" not in loader.skills
 
-    print("PASS: test_v4_skill_loader_parse_invalid")
+    print("通过: test_v4_skill_loader_parse_invalid")
     return True
 
 
 def test_v4_skill_loader_get_content():
-    """Test v4 SkillLoader get_skill_content."""
+    """测试 v4 SkillLoader get_skill_content。"""
     from v4_skills_agent import SkillLoader
     from pathlib import Path
     import tempfile
@@ -457,16 +457,16 @@ def test_v4_skill_loader_get_content():
 
         (skill_dir / "SKILL.md").write_text("""---
 name: demo
-description: Demo skill
+description: 演示 skill
 ---
 
-# Demo Instructions
+# 演示指令
 
-Step 1: Do this
-Step 2: Do that
+步骤 1: 做这个
+步骤 2: 做那个
 """)
 
-        # Add resources
+        # 添加资源
         scripts_dir = skill_dir / "scripts"
         scripts_dir.mkdir()
         (scripts_dir / "helper.sh").write_text("#!/bin/bash\necho hello")
@@ -475,24 +475,24 @@ Step 2: Do that
 
         content = loader.get_skill_content("demo")
         assert content is not None
-        assert "Demo Instructions" in content
-        assert "helper.sh" in content  # Resources listed
+        assert "演示指令" in content
+        assert "helper.sh" in content  # 列出的资源
 
-        # Non-existent skill
+        # 不存在的 skill
         assert loader.get_skill_content("nonexistent") is None
 
-    print("PASS: test_v4_skill_loader_get_content")
+    print("通过: test_v4_skill_loader_get_content")
     return True
 
 
 def test_v4_skill_loader_list_skills():
-    """Test v4 SkillLoader list_skills."""
+    """测试 v4 SkillLoader list_skills。"""
     from v4_skills_agent import SkillLoader
     from pathlib import Path
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        # Create two skills
+        # 创建两个 skills
         for name in ["alpha", "beta"]:
             skill_dir = Path(tmpdir) / name
             skill_dir.mkdir()
@@ -501,7 +501,7 @@ name: {name}
 description: {name} skill
 ---
 
-Content for {name}
+{name} 的内容
 """)
 
         loader = SkillLoader(Path(tmpdir))
@@ -510,12 +510,12 @@ Content for {name}
         assert "beta" in skills
         assert len(skills) == 2
 
-    print("PASS: test_v4_skill_loader_list_skills")
+    print("通过: test_v4_skill_loader_list_skills")
     return True
 
 
 def test_v4_skill_tool_schema():
-    """Test v4 Skill tool schema."""
+    """测试 v4 Skill 工具模式。"""
     from v4_skills_agent import SKILL_TOOL
 
     assert SKILL_TOOL["name"] == "Skill"
@@ -523,39 +523,39 @@ def test_v4_skill_tool_schema():
     assert "skill" in schema["properties"]
     assert "skill" in schema["required"]
 
-    print("PASS: test_v4_skill_tool_schema")
+    print("通过: test_v4_skill_tool_schema")
     return True
 
 
 # =============================================================================
-# Path Safety Tests
+# 路径安全测试
 # =============================================================================
 
 def test_v3_safe_path():
-    """Test v3 safe_path prevents path traversal."""
+    """测试 v3 safe_path 防止路径遍历。"""
     from v3_subagent import safe_path, WORKDIR
 
-    # Valid path
+    # 有效路径
     p = safe_path("test.txt")
     assert str(p).startswith(str(WORKDIR))
 
-    # Path traversal attempt
+    # 路径遍历尝试
     try:
         safe_path("../../../etc/passwd")
-        assert False, "Should reject path traversal"
+        assert False, "应该拒绝路径遍历"
     except ValueError as e:
-        assert "escape" in str(e).lower()
+        assert "escape" in str(e).lower() or "逃逸" in str(e)
 
-    print("PASS: test_v3_safe_path")
+    print("通过: test_v3_safe_path")
     return True
 
 
 # =============================================================================
-# Configuration Tests (Extended)
+# 配置测试 (扩展)
 # =============================================================================
 
 def test_base_url_config():
-    """Test ANTHROPIC_BASE_URL configuration."""
+    """测试 ANTHROPIC_BASE_URL 配置。"""
     orig = os.environ.get("ANTHROPIC_BASE_URL")
 
     try:
@@ -565,10 +565,10 @@ def test_base_url_config():
         import v1_basic_agent
         importlib.reload(v1_basic_agent)
 
-        # Check client was created (we can't easily verify base_url without mocking)
+        # 检查客户端已创建 (不容易验证 base_url 而不 mock)
         assert v1_basic_agent.client is not None
 
-        print("PASS: test_base_url_config")
+        print("通过: test_base_url_config")
         return True
 
     finally:
@@ -579,12 +579,12 @@ def test_base_url_config():
 
 
 # =============================================================================
-# Main
+# 主函数
 # =============================================================================
 
 if __name__ == "__main__":
     tests = [
-        # Basic tests
+        # 基础测试
         test_imports,
         test_todo_manager_basic,
         test_todo_manager_constraints,
@@ -593,27 +593,27 @@ if __name__ == "__main__":
         test_env_config,
         test_default_model,
         test_tool_schemas,
-        # TodoManager edge cases
+        # TodoManager 边界情况
         test_todo_manager_empty_list,
         test_todo_manager_status_transitions,
         test_todo_manager_missing_fields,
         test_todo_manager_invalid_status,
         test_todo_manager_render_format,
-        # v3 tests
+        # v3 测试
         test_v3_agent_types_structure,
         test_v3_get_tools_for_agent,
         test_v3_get_agent_descriptions,
         test_v3_task_tool_schema,
-        # v4 tests
+        # v4 测试
         test_v4_skill_loader_init,
         test_v4_skill_loader_parse_valid,
         test_v4_skill_loader_parse_invalid,
         test_v4_skill_loader_get_content,
         test_v4_skill_loader_list_skills,
         test_v4_skill_tool_schema,
-        # Security tests
+        # 安全测试
         test_v3_safe_path,
-        # Config tests
+        # 配置测试
         test_base_url_config,
     ]
 
@@ -621,24 +621,24 @@ if __name__ == "__main__":
     for test_fn in tests:
         name = test_fn.__name__
         print(f"\n{'='*50}")
-        print(f"Running: {name}")
+        print(f"运行: {name}")
         print('='*50)
         try:
             if not test_fn():
                 failed.append(name)
         except Exception as e:
-            print(f"FAILED: {e}")
+            print(f"失败: {e}")
             import traceback
             traceback.print_exc()
             failed.append(name)
 
     print(f"\n{'='*50}")
-    print(f"Results: {len(tests) - len(failed)}/{len(tests)} passed")
+    print(f"结果: {len(tests) - len(failed)}/{len(tests)} 通过")
     print('='*50)
 
     if failed:
-        print(f"FAILED: {failed}")
+        print(f"失败: {failed}")
         sys.exit(1)
     else:
-        print("All unit tests passed!")
+        print("所有单元测试通过!")
         sys.exit(0)

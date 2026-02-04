@@ -1,58 +1,58 @@
 #!/usr/bin/env python3
 """
-v2_todo_agent.py - Mini Claude Code: Structured Planning (~300 lines)
+v2_todo_agent.py - Mini Claude Code: 结构化规划 (~300 行)
 
-Core Philosophy: "Make Plans Visible"
+核心理念: "让计划可见"
 =====================================
-v1 works great for simple tasks. But ask it to "refactor auth, add tests,
-update docs" and watch what happens. Without explicit planning, the model:
-  - Jumps between tasks randomly
-  - Forgets completed steps
-  - Loses focus mid-way
+v1 对简单任务很有效。但让它"重构认证、添加测试、
+更新文档"，看看会发生什么。没有明确的规划，模型会：
+  - 随机在任务间跳转
+  - 忘记已完成的步骤
+  - 中途失去焦点
 
-The Problem - "Context Fade":
+问题 - "上下文淡化"：
 ----------------------------
-In v1, plans exist only in the model's "head":
+在 v1 中，计划只存在于模型的"脑中"：
 
-    v1: "I'll do A, then B, then C"  (invisible)
-        After 10 tool calls: "Wait, what was I doing?"
+    v1: "我会做 A，然后 B，然后 C"  (不可见)
+        10 次工具调用后: "等等，我在做什么？"
 
-The Solution - TodoWrite Tool:
+解决方案 - TodoWrite 工具：
 -----------------------------
-v2 adds ONE new tool that fundamentally changes how the agent works:
+v2 添加了一个新工具，从根本上改变了代理的工作方式：
 
     v2:
-      [ ] Refactor auth module
-      [>] Add unit tests         <- Currently working on this
-      [ ] Update documentation
+      [ ] 重构认证模块
+      [>] 添加单元测试         <- 当前正在处理
+      [ ] 更新文档
 
-Now both YOU and the MODEL can see the plan. The model can:
-  - Update status as it works
-  - See what's done and what's next
-  - Stay focused on one task at a time
+现在你和模型都能看到计划。模型可以：
+  - 工作时更新状态
+  - 看到什么完成了，下一步是什么
+  - 一次专注于一个任务
 
-Key Constraints (not arbitrary - these are guardrails):
+关键约束 (不是随意的 - 这些是护栏)：
 ------------------------------------------------------
-    | Rule              | Why                              |
+    | 规则              | 原因                             |
     |-------------------|----------------------------------|
-    | Max 20 items      | Prevents infinite task lists     |
-    | One in_progress   | Forces focus on one thing        |
-    | Required fields   | Ensures structured output        |
+    | 最多 20 项        | 防止无限任务列表                 |
+    | 只能一个进行中    | 强制专注于一件事                 |
+    | 必填字段          | 确保结构化输出                   |
 
-The Deep Insight:
+深层洞察：
 ----------------
-> "Structure constrains AND enables."
+> "结构既约束又赋能。"
 
-Todo constraints (max items, one in_progress) ENABLE (visible plan, tracked progress).
+Todo 约束 (最大项数，一个进行中) 赋能 (可见计划，跟踪进度)。
 
-This pattern appears everywhere in agent design:
-  - max_tokens constrains -> enables manageable responses
-  - Tool schemas constrain -> enable structured calls
-  - Todos constrain -> enable complex task completion
+这个模式在代理设计中随处可见：
+  - max_tokens 约束 -> 赋能可管理的响应
+  - 工具模式约束 -> 赋能结构化调用
+  - Todos 约束 -> 赋能复杂任务完成
 
-Good constraints aren't limitations. They're scaffolding.
+好的约束不是限制。它们是脚手架。
 
-Usage:
+用法：
     python v2_todo_agent.py
 """
 
@@ -68,7 +68,7 @@ load_dotenv(override=True)
 
 
 # =============================================================================
-# Configuration
+# 配置
 # =============================================================================
 
 WORKDIR = Path.cwd()
@@ -78,25 +78,25 @@ MODEL = os.getenv("MODEL_ID", "claude-sonnet-4-5-20250929")
 
 
 # =============================================================================
-# TodoManager - The core addition in v2
+# TodoManager - v2 的核心新增
 # =============================================================================
 
 class TodoManager:
     """
-    Manages a structured task list with enforced constraints.
+    管理带有强制约束的结构化任务列表。
 
-    Key Design Decisions:
+    关键设计决策：
     --------------------
-    1. Max 20 items: Prevents the model from creating endless lists
-    2. One in_progress: Forces focus - can only work on ONE thing at a time
-    3. Required fields: Each item needs content, status, and activeForm
+    1. 最多 20 项：防止模型创建无尽的列表
+    2. 只能一个进行中：强制专注 - 一次只能处理一件事
+    3. 必填字段：每项需要 content、status 和 activeForm
 
-    The activeForm field deserves explanation:
-    - It's the PRESENT TENSE form of what's happening
-    - Shown when status is "in_progress"
-    - Example: content="Add tests", activeForm="Adding unit tests..."
+    activeForm 字段值得解释：
+    - 它是正在发生的事情的现在时形式
+    - 当状态是 "in_progress" 时显示
+    - 示例：content="添加测试", activeForm="正在添加单元测试..."
 
-    This gives real-time visibility into what the agent is doing.
+    这提供了代理正在做什么的实时可见性。
     """
 
     def __init__(self):
@@ -104,36 +104,36 @@ class TodoManager:
 
     def update(self, items: list) -> str:
         """
-        Validate and update the todo list.
+        验证并更新 todo 列表。
 
-        The model sends a complete new list each time. We validate it,
-        store it, and return a rendered view that the model will see.
+        模型每次发送一个完整的新列表。我们验证它，
+        存储它，并返回一个模型将看到的渲染视图。
 
-        Validation Rules:
-        - Each item must have: content, status, activeForm
-        - Status must be: pending | in_progress | completed
-        - Only ONE item can be in_progress at a time
-        - Maximum 20 items allowed
+        验证规则：
+        - 每项必须有：content、status、activeForm
+        - 状态必须是：pending | in_progress | completed
+        - 一次只能有一项是 in_progress
+        - 最多允许 20 项
 
-        Returns:
-            Rendered text view of the todo list
+        返回：
+            todo 列表的渲染文本视图
         """
         validated = []
         in_progress_count = 0
 
         for i, item in enumerate(items):
-            # Extract and validate fields
+            # 提取并验证字段
             content = str(item.get("content", "")).strip()
             status = str(item.get("status", "pending")).lower()
             active_form = str(item.get("activeForm", "")).strip()
 
-            # Validation checks
+            # 验证检查
             if not content:
-                raise ValueError(f"Item {i}: content required")
+                raise ValueError(f"项 {i}: content 必填")
             if status not in ("pending", "in_progress", "completed"):
-                raise ValueError(f"Item {i}: invalid status '{status}'")
+                raise ValueError(f"项 {i}: 无效状态 '{status}'")
             if not active_form:
-                raise ValueError(f"Item {i}: activeForm required")
+                raise ValueError(f"项 {i}: activeForm 必填")
 
             if status == "in_progress":
                 in_progress_count += 1
@@ -144,31 +144,31 @@ class TodoManager:
                 "activeForm": active_form
             })
 
-        # Enforce constraints
+        # 强制约束
         if len(validated) > 20:
-            raise ValueError("Max 20 todos allowed")
+            raise ValueError("最多允许 20 个 todo")
         if in_progress_count > 1:
-            raise ValueError("Only one task can be in_progress at a time")
+            raise ValueError("一次只能有一个任务处于 in_progress 状态")
 
         self.items = validated
         return self.render()
 
     def render(self) -> str:
         """
-        Render the todo list as human-readable text.
+        将 todo 列表渲染为人类可读的文本。
 
-        Format:
-            [x] Completed task
-            [>] In progress task <- Doing something...
-            [ ] Pending task
+        格式：
+            [x] 已完成任务
+            [>] 进行中任务 <- 正在做某事...
+            [ ] 待处理任务
 
-            (2/3 completed)
+            (2/3 已完成)
 
-        This rendered text is what the model sees as the tool result.
-        It can then update the list based on its current state.
+        这个渲染的文本是模型作为工具结果看到的。
+        然后它可以根据当前状态更新列表。
         """
         if not self.items:
-            return "No todos."
+            return "没有 todo。"
 
         lines = []
         for item in self.items:
@@ -180,50 +180,50 @@ class TodoManager:
                 lines.append(f"[ ] {item['content']}")
 
         completed = sum(1 for t in self.items if t["status"] == "completed")
-        lines.append(f"\n({completed}/{len(self.items)} completed)")
+        lines.append(f"\n({completed}/{len(self.items)} 已完成)")
 
         return "\n".join(lines)
 
 
-# Global todo manager instance
+# 全局 todo 管理器实例
 TODO = TodoManager()
 
 
 # =============================================================================
-# System Prompt - Updated for v2
+# 系统提示词 - 为 v2 更新
 # =============================================================================
 
-SYSTEM = f"""You are a coding agent at {WORKDIR}.
+SYSTEM = f"""你是一个位于 {WORKDIR} 的编码代理。
 
-Loop: plan -> act with tools -> update todos -> report.
+循环：规划 -> 使用工具行动 -> 更新 todos -> 报告。
 
-Rules:
-- Use TodoWrite to track multi-step tasks
-- Mark tasks in_progress before starting, completed when done
-- Prefer tools over prose. Act, don't just explain.
-- After finishing, summarize what changed."""
-
-
-# =============================================================================
-# System Reminders - Soft prompts to encourage todo usage
-# =============================================================================
-
-# Shown at the start of conversation
-INITIAL_REMINDER = "<reminder>Use TodoWrite for multi-step tasks.</reminder>"
-
-# Shown if model hasn't updated todos in a while
-NAG_REMINDER = "<reminder>10+ turns without todo update. Please update todos.</reminder>"
+规则：
+- 使用 TodoWrite 跟踪多步骤任务
+- 开始前将任务标记为 in_progress，完成后标记为 completed
+- 优先使用工具而非文字说明。行动，而不只是解释。
+- 完成后，总结发生了什么变化。"""
 
 
 # =============================================================================
-# Tool Definitions (v1 tools + TodoWrite)
+# 系统提醒 - 鼓励使用 todo 的软提示
+# =============================================================================
+
+# 在对话开始时显示
+INITIAL_REMINDER = "<reminder>对于多步骤任务使用 TodoWrite。</reminder>"
+
+# 如果模型很久没有更新 todos 则显示
+NAG_REMINDER = "<reminder>已超过 10 轮没有更新 todo。请更新 todos。</reminder>"
+
+
+# =============================================================================
+# 工具定义 (v1 工具 + TodoWrite)
 # =============================================================================
 
 TOOLS = [
-    # v1 tools (unchanged)
+    # v1 工具 (不变)
     {
         "name": "bash",
-        "description": "Run a shell command.",
+        "description": "运行 shell 命令。",
         "input_schema": {
             "type": "object",
             "properties": {"command": {"type": "string"}},
@@ -232,7 +232,7 @@ TOOLS = [
     },
     {
         "name": "read_file",
-        "description": "Read file contents.",
+        "description": "读取文件内容。",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -244,7 +244,7 @@ TOOLS = [
     },
     {
         "name": "write_file",
-        "description": "Write content to file.",
+        "description": "将内容写入文件。",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -256,7 +256,7 @@ TOOLS = [
     },
     {
         "name": "edit_file",
-        "description": "Replace exact text in file.",
+        "description": "替换文件中的精确文本。",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -268,32 +268,32 @@ TOOLS = [
         },
     },
 
-    # NEW in v2: TodoWrite
-    # This is the key addition that enables structured planning
+    # v2 新增: TodoWrite
+    # 这是启用结构化规划的关键新增
     {
         "name": "TodoWrite",
-        "description": "Update the task list. Use to plan and track progress.",
+        "description": "更新任务列表。用于规划和跟踪进度。",
         "input_schema": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
-                    "description": "Complete list of tasks (replaces existing)",
+                    "description": "完整的任务列表 (替换现有的)",
                     "items": {
                         "type": "object",
                         "properties": {
                             "content": {
                                 "type": "string",
-                                "description": "Task description"
+                                "description": "任务描述"
                             },
                             "status": {
                                 "type": "string",
                                 "enum": ["pending", "in_progress", "completed"],
-                                "description": "Task status"
+                                "description": "任务状态"
                             },
                             "activeForm": {
                                 "type": "string",
-                                "description": "Present tense action, e.g. 'Reading files'"
+                                "description": "现在时动作，例如 '正在读取文件'"
                             },
                         },
                         "required": ["content", "status", "activeForm"],
@@ -307,86 +307,86 @@ TOOLS = [
 
 
 # =============================================================================
-# Tool Implementations (v1 + TodoWrite)
+# 工具实现 (v1 + TodoWrite)
 # =============================================================================
 
 def safe_path(p: str) -> Path:
-    """Ensure path stays within workspace."""
+    """确保路径保持在工作区内。"""
     path = (WORKDIR / p).resolve()
     if not path.is_relative_to(WORKDIR):
-        raise ValueError(f"Path escapes workspace: {p}")
+        raise ValueError(f"路径逃逸出工作区: {p}")
     return path
 
 
 def run_bash(cmd: str) -> str:
-    """Execute shell command with safety checks."""
+    """执行带安全检查的 shell 命令。"""
     dangerous = ["rm -rf /", "sudo", "shutdown", "reboot"]
     if any(d in cmd for d in dangerous):
-        return "Error: Dangerous command blocked"
+        return "错误: 危险命令已阻止"
     try:
         result = subprocess.run(
             cmd, shell=True, cwd=WORKDIR,
             capture_output=True, text=True, timeout=60
         )
         output = (result.stdout + result.stderr).strip()
-        return output[:50000] if output else "(no output)"
+        return output[:50000] if output else "(无输出)"
     except subprocess.TimeoutExpired:
-        return "Error: Timeout"
+        return "错误: 超时"
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 def run_read(path: str, limit: int = None) -> str:
-    """Read file contents."""
+    """读取文件内容。"""
     try:
         text = safe_path(path).read_text()
         lines = text.splitlines()
         if limit and limit < len(lines):
-            lines = lines[:limit] + [f"... ({len(text.splitlines()) - limit} more)"]
+            lines = lines[:limit] + [f"... (还有 {len(text.splitlines()) - limit} 行)"]
         return "\n".join(lines)[:50000]
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 def run_write(path: str, content: str) -> str:
-    """Write content to file."""
+    """将内容写入文件。"""
     try:
         fp = safe_path(path)
         fp.parent.mkdir(parents=True, exist_ok=True)
         fp.write_text(content)
-        return f"Wrote {len(content)} bytes to {path}"
+        return f"已写入 {len(content)} 字节到 {path}"
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 def run_edit(path: str, old_text: str, new_text: str) -> str:
-    """Replace exact text in file."""
+    """替换文件中的精确文本。"""
     try:
         fp = safe_path(path)
         content = fp.read_text()
         if old_text not in content:
-            return f"Error: Text not found in {path}"
+            return f"错误: 在 {path} 中未找到文本"
         fp.write_text(content.replace(old_text, new_text, 1))
-        return f"Edited {path}"
+        return f"已编辑 {path}"
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 def run_todo(items: list) -> str:
     """
-    Update the todo list.
+    更新 todo 列表。
 
-    The model sends a complete new list (not a diff).
-    We validate it and return the rendered view.
+    模型发送一个完整的新列表 (不是差异)。
+    我们验证它并返回渲染视图。
     """
     try:
         return TODO.update(items)
     except Exception as e:
-        return f"Error: {e}"
+        return f"错误: {e}"
 
 
 def execute_tool(name: str, args: dict) -> str:
-    """Dispatch tool call to implementation."""
+    """将工具调用分派到实现。"""
     if name == "bash":
         return run_bash(args["command"])
     if name == "read_file":
@@ -397,24 +397,24 @@ def execute_tool(name: str, args: dict) -> str:
         return run_edit(args["path"], args["old_text"], args["new_text"])
     if name == "TodoWrite":
         return run_todo(args["items"])
-    return f"Unknown tool: {name}"
+    return f"未知工具: {name}"
 
 
 # =============================================================================
-# Agent Loop (with todo tracking)
+# 代理循环 (带 todo 跟踪)
 # =============================================================================
 
-# Track how many rounds since last todo update
+# 跟踪自上次 todo 更新以来的轮数
 rounds_without_todo = 0
 
 
 def agent_loop(messages: list) -> list:
     """
-    Agent loop with todo usage tracking.
+    带 todo 使用跟踪的代理循环。
 
-    Same core loop as v1, but now we track whether the model
-    is using todos. If it goes too long without updating,
-    we inject a reminder into the next user message (tool results).
+    与 v1 相同的核心循环，但现在我们跟踪模型
+    是否在使用 todos。如果太久没有更新，
+    我们在下一个用户消息 (工具结果) 中注入提醒。
     """
     global rounds_without_todo
 
@@ -453,11 +453,11 @@ def agent_loop(messages: list) -> list:
                 "content": output,
             })
 
-            # Track todo usage
+            # 跟踪 todo 使用
             if tc.name == "TodoWrite":
                 used_todo = True
 
-        # Update counter: reset if used todo, increment otherwise
+        # 更新计数器：如果使用了 todo 则重置，否则递增
         if used_todo:
             rounds_without_todo = 0
         else:
@@ -465,8 +465,8 @@ def agent_loop(messages: list) -> list:
 
         messages.append({"role": "assistant", "content": response.content})
 
-        # Inject NAG_REMINDER into user message if model hasn't used todos
-        # This happens INSIDE the agent loop, so model sees it during task execution
+        # 如果模型没有使用 todos，在用户消息中注入 NAG_REMINDER
+        # 这发生在代理循环内部，所以模型在任务执行期间会看到它
         if rounds_without_todo > 10:
             results.insert(0, {"type": "text", "text": NAG_REMINDER})
 
@@ -474,41 +474,41 @@ def agent_loop(messages: list) -> list:
 
 
 # =============================================================================
-# Main REPL
+# 主 REPL
 # =============================================================================
 
 def main():
     """
-    REPL with reminder injection.
+    带提醒注入的 REPL。
 
-    Key v2 addition: We inject "reminder" messages to encourage
-    todo usage without forcing it. This is a soft constraint.
+    v2 关键新增：我们注入"提醒"消息来鼓励
+    todo 使用而不强制它。这是一个软约束。
 
-    - INITIAL_REMINDER: injected at conversation start
-    - NAG_REMINDER: injected inside agent_loop when 10+ rounds without todo
+    - INITIAL_REMINDER: 在对话开始时注入
+    - NAG_REMINDER: 当超过 10 轮没有 todo 时在 agent_loop 内注入
     """
     global rounds_without_todo
 
-    print(f"Mini Claude Code v2 (with Todos) - {WORKDIR}")
-    print("Type 'exit' to quit.\n")
+    print(f"Mini Claude Code v2 (带 Todos) - {WORKDIR}")
+    print("输入 'exit' 退出。\n")
 
     history = []
     first_message = True
 
     while True:
         try:
-            user_input = input("You: ").strip()
+            user_input = input("你: ").strip()
         except (EOFError, KeyboardInterrupt):
             break
 
         if not user_input or user_input.lower() in ("exit", "quit", "q"):
             break
 
-        # Build user message content
+        # 构建用户消息内容
         content = []
 
         if first_message:
-            # Gentle reminder at start of conversation
+            # 在对话开始时温和提醒
             content.append({"type": "text", "text": INITIAL_REMINDER})
             first_message = False
 
@@ -518,7 +518,7 @@ def main():
         try:
             agent_loop(history)
         except Exception as e:
-            print(f"Error: {e}")
+            print(f"错误: {e}")
 
         print()
 
